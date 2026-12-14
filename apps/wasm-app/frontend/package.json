@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tiny-voca-ja/phonemizer": "*",
+    "fflate": "^0.8.4",
     "kuromoji": "^0.1.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

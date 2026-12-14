@@ -48,6 +48,14 @@ export default defineConfig({
         find: /^path$/,
         replacement: fileURLToPath(new URL("./src/shims/node-path.ts", import.meta.url)),
       },
+      {
+        // kuromoji's BrowserDictionaryLoader requires zlibjs's gunzip
+        // bundle, whose global export is lost under Rollup (dictionary
+        // loading then hangs). Point it at an fflate-backed shim with
+        // the same { Zlib: { Gunzip } } shape. See src/shims/zlibjs-gunzip.ts.
+        find: /^zlibjs\/bin\/gunzip\.min\.js$/,
+        replacement: fileURLToPath(new URL("./src/shims/zlibjs-gunzip.ts", import.meta.url)),
+      },
     ],
   },
 });
