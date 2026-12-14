@@ -6,6 +6,7 @@ export default function App() {
   const [voice, setVoice] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [audioUrl, setAudioUrl] = useState("");
   const [info, setInfo] = useState("");
@@ -16,7 +17,9 @@ export default function App() {
     setError("");
     const started = performance.now();
     try {
-      const { blob, phonemes } = await speak(text, voice, speed);
+      const { blob, phonemes } = await speak(text, voice, speed, (done, total) =>
+        setProgress(total > 1 ? `${Math.min(done + 1, total)}/${total}文` : ""),
+      );
       const url = URL.createObjectURL(blob);
       setAudioUrl((old) => {
         if (old) URL.revokeObjectURL(old);
@@ -28,6 +31,7 @@ export default function App() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
+      setProgress("");
     }
   }
 
@@ -35,13 +39,13 @@ export default function App() {
     <main style={{ maxWidth: 640, margin: "2rem auto", padding: "0 1rem", fontFamily: "system-ui, sans-serif" }}>
       <h1 style={{ fontSize: "1.4rem" }}>tiny-voca-ja Web（ブラウザ版 / WASM）</h1>
       <p style={{ color: "#666", fontSize: "0.9rem" }}>
-        サーバを使わず、ブラウザの中で WASM 化した C エンジンが読み上げます。初回はモデル（約4.9MB）と形態素辞書の読み込みに少し時間がかかります。
+        サーバを使わず、ブラウザの中で WASM 化した C エンジンが読み上げます。初回はモデル（約4.9MB）と形態素辞書の読み込みに少し時間がかかります。長文は文ごとに生成し、全体では音声の長さ程度の時間がかかります。
       </p>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={4}
-        maxLength={200}
+        maxLength={1000}
         style={{ width: "100%", fontSize: "1rem", padding: "0.5rem", boxSizing: "border-box" }}
       />
       <div style={{ display: "flex", gap: "1.5rem", alignItems: "center", margin: "0.75rem 0", flexWrap: "wrap" }}>
@@ -64,7 +68,7 @@ export default function App() {
           />
         </label>
         <button onClick={run} disabled={busy || !text.trim()} style={{ padding: "0.5rem 1.25rem", fontSize: "1rem" }}>
-          {busy ? "生成中…" : "読み上げる"}
+          {busy ? `生成中…${progress}` : "読み上げる"}
         </button>
       </div>
       {error && <p style={{ color: "crimson" }}>{error}</p>}

@@ -87,34 +87,89 @@ export interface SynthResult {
   saturations: number;
 }
 
-export async function speak(text: string, voice: number, speed: number): Promise<SynthResult> {
-  const mod = await loadModule();
-  const { ids, stress } = await phonemize(text);
-  const n = ids.length;
-  const idsPtr = mod._malloc(n * 4);
-  const stressPtr = mod._malloc(n * 4);
-  const outSamplesPtr = mod._malloc(4);
-  const outSatPtr = mod._malloc(8);
-  try {
-    mod.HEAP32.set(ids, idsPtr / 4);
-    mod.HEAP32.set(stress, stressPtr / 4);
-    const audioPtr = mod._tvw_synth(idsPtr, stressPtr, n, voice, speed, outSamplesPtr, outSatPtr);
-    const samples = mod.HEAP32[outSamplesPtr / 4];
-    if (!audioPtr || samples <= 0) throw new Error(`合成に失敗しました (code ${samples})`);
-    const saturations = Number(mod.HEAPF32[outSatPtr / 4]); // low word of the long is enough for a 0-check
-    const wave = mod.HEAPF32.slice(audioPtr / 4, audioPtr / 4 + samples);
-    mod._tvw_free(audioPtr);
-    let peak = 0;
-    for (const v of wave) peak = Math.max(peak, Math.abs(v));
-    if (peak > 0.99) {
-      const scale = 0.99 / peak;
-      for (let i = 0; i < wave.length; i++) wave[i] *= scale;
+// Split into sentence-sized chunks. Synthesis is synchronous WASM at
+// roughly realtime speed, so one long utterance would block the main
+// thread for tens of seconds (the button never even paints 生成中…).
+// Chunking lets the UI repaint and show progress between sentences,
+// and keeps each synth call well under the model's token limit.
+export function splitChunks(text: string): string[] {
+  const sentences = text.match(/[^。？！\n]+[。？！]?/g) ?? [];
+  const chunks: string[] = [];
+  for (const s of sentences) {
+    const t = s.trim();
+    if (!t) continue;
+    if (t.length <= 80) {
+      chunks.push(t);
+    } else {
+      // Very long sentence: split at 、 keeping each piece <= ~80 chars.
+      let cur = "";
+      for (const part of t.split(/(?<=、)/)) {
+        if (cur && cur.length + part.length > 80) {
+          chunks.push(cur);
+          cur = part;
+        } else {
+          cur += part;
+        }
+      }
+      if (cur.trim()) chunks.push(cur);
     }
-    return { blob: encodeWav(wave, 24000), phonemes: n, saturations };
-  } finally {
-    mod._free(idsPtr);
-    mod._free(stressPtr);
-    mod._free(outSamplesPtr);
-    mod._free(outSatPtr);
   }
+  return chunks.length ? chunks : [text];
+}
+
+const nextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+export async function speak(
+  text: string,
+  voice: number,
+  speed: number,
+  onProgress?: (done: number, total: number) => void,
+): Promise<SynthResult> {
+  const mod = await loadModule();
+  const chunks = splitChunks(text);
+  const waves: Float32Array[] = [];
+  let phonemes = 0;
+  let saturations = 0;
+  for (let i = 0; i < chunks.length; i++) {
+    onProgress?.(i, chunks.length);
+    await nextFrame(); // let 生成中… / progress paint before blocking synth
+    const { ids, stress } = await phonemize(chunks[i]);
+    const n = ids.length;
+    phonemes += n;
+    const idsPtr = mod._malloc(n * 4);
+    const stressPtr = mod._malloc(n * 4);
+    const outSamplesPtr = mod._malloc(4);
+    const outSatPtr = mod._malloc(8);
+    try {
+      mod.HEAP32.set(ids, idsPtr / 4);
+      mod.HEAP32.set(stress, stressPtr / 4);
+      const audioPtr = mod._tvw_synth(idsPtr, stressPtr, n, voice, speed, outSamplesPtr, outSatPtr);
+      const samples = mod.HEAP32[outSamplesPtr / 4];
+      if (!audioPtr || samples <= 0) throw new Error(`合成に失敗しました (code ${samples})`);
+      saturations += Number(mod.HEAPF32[outSatPtr / 4]); // low word of the long is enough for a 0-check
+      waves.push(mod.HEAPF32.slice(audioPtr / 4, audioPtr / 4 + samples));
+      mod._tvw_free(audioPtr);
+    } finally {
+      mod._free(idsPtr);
+      mod._free(stressPtr);
+      mod._free(outSamplesPtr);
+      mod._free(outSatPtr);
+    }
+  }
+  onProgress?.(chunks.length, chunks.length);
+  const total = waves.reduce((a, w) => a + w.length, 0);
+  const wave = new Float32Array(total);
+  let off = 0;
+  for (const w of waves) {
+    wave.set(w, off);
+    off += w.length;
+  }
+  let peak = 0;
+  for (const v of wave) peak = Math.max(peak, Math.abs(v));
+  if (peak > 0.99) {
+    const scale = 0.99 / peak;
+    for (let i = 0; i < wave.length; i++) wave[i] *= scale;
+  }
+  return { blob: encodeWav(wave, 24000), phonemes, saturations };
 }
