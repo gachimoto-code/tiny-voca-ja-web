@@ -1,0 +1,7 @@
+# kuromoji gunzips the .dat.gz dictionary files itself in the browser.
+# If the edge transparently recompresses/decompresses them (Content-Encoding),
+# the browser hands kuromoji already-decompressed bytes and it fails with
+# "invalid file signature". no-transform stops edge recompression.
+/kuromoji-dict/*
+  Content-Type: application/octet-stream
+  Cache-Control: public, max-age=0, must-revalidate, no-transform

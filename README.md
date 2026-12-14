@@ -63,6 +63,22 @@ npm run dev -w wasm-app-frontend
 
 本番用には各フロントを `npm run build -w server-app-frontend` / `npm run build -w wasm-app-frontend` でビルドします（Aのバックエンドは `npm run start -w server-app-backend`）。
 
+### B の公開（Cloudflare Workers Static Assets）
+
+ブラウザ版は https://tiny-voca.gachimoto.com で公開しています。推論は訪問者の
+ブラウザ内の WASM で動き、Worker は静的ファイルの配信だけを行います
+（設定はリポジトリ直下の `wrangler.toml`）。
+
+デプロイは Workers Builds の Git 連携で、`main` への push で自動実行されます。
+
+- Build command: `npm install && npm run build`
+  （`npm run build` は phonemizer のビルドと WASM フロントのビルドを順に実行）
+- Deploy command: `npx wrangler deploy`
+
+kuromoji の辞書（`.dat.gz`）はブラウザ側で gunzip するため、エッジの透明圧縮で
+壊れないよう `apps/wasm-app/frontend/public/_headers` で `no-transform` を
+指定しています。
+
 ## 設計方針
 
 - 読み処理（phonemizer）とモデル資産は packages に1つだけ置き、A/B 両アプリが共有する。

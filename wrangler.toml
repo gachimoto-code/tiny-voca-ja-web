@@ -1,0 +1,14 @@
+# Cloudflare Workers Static Assets: serves the WASM app (apps/wasm-app).
+# Inference runs in the visitor's browser; the Worker only serves files.
+# Deploy via Workers Builds (Git integration): build command
+# `npm install && npm run build`, deploy command `npx wrangler deploy`.
+name = "tiny-voca-ja"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./apps/wasm-app/frontend/dist"
+not_found_handling = "single-page-application"
+
+[[routes]]
+pattern = "tiny-voca.gachimoto.com"
+custom_domain = true

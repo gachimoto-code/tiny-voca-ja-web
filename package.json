@@ -9,6 +9,7 @@
     "apps/wasm-app/frontend"
   ],
   "scripts": {
+    "build": "npm run build:phonemizer && npm run build -w wasm-app-frontend",
     "build:phonemizer": "npm run build -w @tiny-voca-ja/phonemizer",
     "dev:server": "npm run dev -w server-app-backend",
     "dev:web": "npm run dev -w server-app-frontend"
